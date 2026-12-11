@@ -1,0 +1,63 @@
+# Website statis GML (Apache / cPanel). Tidak menyentuh email, MX, atau DNS.
+# Saat cutover: salin blok "cPanel-generated handler" (versi PHP) dari .htaccess lama bila ada.
+
+Options -Indexes
+DirectoryIndex index.html
+AddDefaultCharset UTF-8
+
+<IfModule mod_mime.c>
+  AddType application/manifest+json .webmanifest
+  AddType font/woff2 .woff2
+  AddType image/webp .webp
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Biarkan AutoSSL memverifikasi domain.
+  RewriteRule ^\.well-known/ - [L]
+
+  # Blokir dotfile, *.md, dan *.json (site.webmanifest tetap bisa diakses).
+  RewriteRule (^|/)\. - [F]
+  RewriteRule \.(md|json)$ - [F,NC]
+
+  # HTTPS dan non-www sebagai alamat kanonik.
+  RewriteCond %{HTTPS} off [OR]
+  RewriteCond %{HTTP_HOST} ^www\. [NC]
+  RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
+  RewriteCond %{HTTP_HOST} ^(?:www\.)?(.+)$ [NC]
+  RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+
+  # URL situs lama.
+  RewriteRule ^about-us/?$ /#about [R=301,L,NE]
+  RewriteRule ^products/?$ /#products [R=301,L,NE]
+  RewriteRule ^contact-us/?$ /#contact [R=301,L,NE]
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'self'"
+
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  # Berkas ber-hash (nama berubah setiap isinya berubah).
+  <FilesMatch "\.[0-9a-f]{8}\.(css|js|webp|jpg|woff2)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+
+  # Subdomain staging tidak boleh diindeks mesin pencari.
+  SetEnvIfNoCase Host "^staging\." GML_STAGING
+  Header always set X-Robots-Tag "noindex, nofollow" env=GML_STAGING
+</IfModule>
+
+<IfModule mod_filter.c>
+  <IfModule mod_brotli.c>
+    AddOutputFilterByType BROTLI_COMPRESS text/html text/plain text/css text/javascript application/javascript application/json text/xml application/xml application/manifest+json
+  </IfModule>
+  <IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json text/xml application/xml application/manifest+json
+  </IfModule>
+</IfModule>
